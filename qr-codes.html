@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Church QR Codes - Daily Tally Sheet</title>
+<style>
+  :root { --bg: #f6f4ef; --paper: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #2b2b2b; --soft: #d9d6cf; --ok: #1f7a3a; --warn: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+  .controls { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .controls h1 { font: normal 22px Georgia, "Times New Roman", serif; margin: 8px 0 6px; }
+  .controls p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; margin-bottom: 10px; }
+  .row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .row input, .row select { font: 16px system-ui, sans-serif; padding: 8px 10px; min-height: 42px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  button { font: 600 14px system-ui, sans-serif; padding: 8px 14px; min-height: 42px; border-radius: 8px; border: 1px solid var(--soft); background: var(--paper); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #status { font-size: 14px; } #status.ok { color: var(--ok); } #status.bad { color: var(--warn); }
+  .sheets { max-width: 860px; margin: 0 auto 40px; padding: 0 16px; display: grid; gap: 16px; }
+  .card { background: var(--paper); border: 2px dashed #9a968d; border-radius: 6px; padding: 28px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; break-inside: avoid; }
+  .card .top { font: 15px Georgia, "Times New Roman", serif; line-height: 1.35; }
+  .card .name { font: bold 40px/1.1 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+  .card .qr { background: #fff; padding: 8px; width: 300px; height: 300px; }
+  .card .qr img, .card .qr canvas { width: 100% !important; height: 100% !important; display: block; }
+  .card .qr.none { border: 1.5px dashed var(--soft); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; padding: 16px; }
+  .card .how { font-size: 17px; max-width: 30em; }
+  .card .link { font: 12px ui-monospace, Consolas, monospace; color: #444; overflow-wrap: anywhere; }
+  .card .code { font-size: 17px; margin-top: 4px; }
+  .card .code b { font: bold 20px ui-monospace, Consolas, monospace; letter-spacing: 1px; }
+  .stamp { display: none; }
+  @media print {
+    @page { size: letter; margin: 0.5in; }
+    body { background: #fff; }
+    .controls { display: none !important; }
+    .sheets { max-width: none; margin: 0; padding: 0; gap: 0.2in; }
+    .sheets.large { display: block; }
+    .sheets.large .card { height: 9.6in; justify-content: center; gap: 0.3in; border: 3px solid #1d1d1f; break-after: page; }
+    .sheets.large .card:last-child { break-after: auto; }
+    .sheets.large .card.skip { display: none; }
+    .sheets.large .card.last { break-after: auto; }
+    .sheets.large .card .name { font-size: 54px; }
+    .sheets.large .card .qr { width: 4.2in; height: 4.2in; }
+    .sheets.large .card .how { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="controls">
+  <h1>Church QR codes for the Daily Tally Sheet</h1>
+  <p>One large page for each church, with the church name and the access code on it. A volunteer scans it with a phone camera and that church's own tally sheet opens.</p>
+  <div class="row">
+    <label>Access code printed on every sheet
+      <input id="codeText" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type the access code">
+    </label>
+    <label>Church
+      <select id="pick"></select>
+    </label>
+    <button class="primary" id="printOne" type="button">Print this church</button>
+    <button class="primary" id="print" type="button">Print all churches</button>
+    <button id="reload" type="button">Get church list again</button>
+  </div>
+  <div id="status" role="status"></div>
+</div>
+<div class="sheets large" id="sheets"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// The web address of the Google storage script (the same one the tally sheet uses).
+const STORAGE_URL = 'https://script.google.com/macros/s/AKfycbyrDyg84G7FofxLWgE45hN2ZgjALK_5jjrSFGVK-5JXr8zpPCpT7DL_9vy1wA41mSdnmQ/exec'; // STORAGE-ADDRESS-LINE
+// Used only until the list can be read from the Google Sheet's Churches tab.
+const DEFAULT_CHURCHES = ['Grace 1', 'Grandview', 'FBC - Salisbury', 'Prairie Grove', 'FBC - Centralia', 'Midway Heights', 'Harrisburg', 'Santa Fe Trail Baptist Church', 'Carpenter Street', 'Open Door', 'Grace 2'];
+
+const $ = id => document.getElementById(id);
+const slugOf = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const cloudOn = () => /^https:\/\/script\.google\.com\//.test(STORAGE_URL);
+const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+function status(msg, cls) { $('status').textContent = msg; $('status').className = cls || ''; }
+
+// The tally sheet lives next to this page, so each church's link is that address plus #church-name
+const ONLINE = /^https?:/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const SHEET_URL = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '') + 'index.html';
+let churches = read('ttally-churches', []);
+if (!churches.length) churches = DEFAULT_CHURCHES.slice();
+
+function render() {
+  const box = $('sheets'), code = $('codeText').value.trim();
+  box.className = 'sheets large';
+  box.innerHTML = '';
+  const pick = $('pick'), was = pick.value;
+  pick.innerHTML = '';
+  churches.forEach(name => { const o = document.createElement('option'); o.textContent = name; pick.append(o); });
+  if (churches.indexOf(was) >= 0) pick.value = was;
+  churches.forEach(name => {
+    const url = SHEET_URL + '#' + slugOf(name);
+    const card = document.createElement('div'); card.className = 'card'; card.dataset.church = name;
+    const top = document.createElement('div'); top.className = 'top'; top.innerHTML = 'Operation Christmas Child<br>Central-Missouri Daily Tally Sheet';
+    const nm = document.createElement('div'); nm.className = 'name'; nm.textContent = name;
+    const qr = document.createElement('div'); qr.className = 'qr';
+    if (!ONLINE) { qr.classList.add('none'); qr.textContent = 'The QR code appears once this page is on the web'; }
+    else if (window.QRCode) { new QRCode(qr, { text: url, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M }); qr.setAttribute('role', 'img'); qr.setAttribute('aria-label', 'QR code for ' + name); }
+    else { qr.classList.add('none'); qr.textContent = 'The QR code needs an internet connection'; }
+    const how = document.createElement('div'); how.className = 'how'; how.textContent = 'Scan with your phone camera to open the tally sheet for ' + name + '.';
+    const link = document.createElement('div'); link.className = 'link'; link.textContent = ONLINE ? url : '';
+    const cd = document.createElement('div'); cd.className = 'code';
+    cd.append('Access code: ');
+    const b = document.createElement('b'); b.textContent = code || '(not typed in yet)'; cd.append(b);
+    card.append(top, nm, qr, how, link, cd);
+    box.append(card);
+  });
+}
+
+async function loadChurches() {
+  if (!cloudOn()) { status(ONLINE ? 'Showing the saved church list. Online storage is not connected yet.' : 'Preview only: online storage is not connected, and the QR codes need this page to be on the web.'); return; }
+  let code = ''; try { code = localStorage.getItem('ttally-access-code') || ''; } catch {}
+  if (!code) { status('Showing the saved church list. To refresh it from the Google Sheet, open a church tally sheet on this device and enter the access code first.'); return; }
+  status('Getting the church list…');
+  try {
+    const res = await fetch(STORAGE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, action: 'churches' }) });
+    const out = await res.json();
+    if (!out.ok || !(out.churches || []).length) { status('Could not get the church list (' + (out.error || 'empty list') + '). Showing the saved list.', 'bad'); return; }
+    churches = out.churches; try { localStorage.setItem('ttally-churches', JSON.stringify(churches)); } catch {}
+    render(); status(churches.length + ' churches, from the Google Sheet\'s Churches tab.', 'ok');
+  } catch (e) { status('Could not reach online storage. Showing the saved church list.', 'bad'); }
+}
+
+$('codeText').oninput = render;
+// only = a church name prints just that church's page; empty prints every church
+function printCards(only) {
+  if (!$('codeText').value.trim()) { status('Type the access code in the box first, so it prints on every sheet.', 'bad'); $('codeText').focus(); return; }
+  document.querySelectorAll('.card').forEach(c => { const hide = !!only && c.dataset.church !== only; c.classList.toggle('skip', hide); c.classList.toggle('last', !!only && !hide); });
+  window.print();
+}
+window.addEventListener('afterprint', () => document.querySelectorAll('.card').forEach(c => c.classList.remove('skip', 'last')));
+$('print').onclick = () => printCards('');
+$('printOne').onclick = () => printCards($('pick').value);
+// The access code is not kept in this page. It is filled in from this device if the code was already entered on a tally sheet here.
+try { $('codeText').value = localStorage.getItem('ttally-access-code') || ''; } catch {}
+$('reload').onclick = loadChurches;
+render();
+loadChurches();
+</script>
+</body>
+</html>
