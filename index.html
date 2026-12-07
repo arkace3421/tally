@@ -365,7 +365,9 @@ const store = {
 // Each church has its own link (the page address ending in #church-name) and its own saved days.
 const slugOf = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const CH = slugOf(decodeURIComponent((location.hash || '').replace(/^#/, ''))) || store.get('ttally-church', '') || (EMBEDDED && EMBEDDED.church) || '';
+const DEFAULT_CHURCHES = ['Grace 1', 'Grandview', 'FBC - Salisbury', 'Prairie Grove', 'FBC - Centralia', 'Midway Heights', 'Harrisburg', 'Santa Fe Trail Baptist Church', 'Carpenter Street', 'Open Door', 'Grace 2'];
 let CHURCHES = store.get('ttally-churches', []);
+if (!Array.isArray(CHURCHES) || !CHURCHES.length) CHURCHES = DEFAULT_CHURCHES;
 let CHNAME = CHURCHES.find(c => slugOf(c) === CH) || '';
 if (CH) store.set('ttally-church', CH);
 window.addEventListener('hashchange', () => location.reload());
