@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All Churches - Tally Totals</title>
+<style>
+  :root { --bg: #f6f4ef; --paper: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #2b2b2b; --soft: #d9d6cf; --ok: #1f7a3a; --warn: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 16px; }
+  h1 { font: normal 22px Georgia, "Times New Roman", serif; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 14px; font-size: 14px; }
+  .bar button, #dlg button { font: 600 14px system-ui, sans-serif; padding: 8px 14px; min-height: 40px; border-radius: 8px; border: 1px solid var(--soft); background: var(--paper); color: var(--ink); cursor: pointer; }
+  .bar button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .bar a.btnlink { font: 600 14px system-ui, sans-serif; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--soft); background: var(--paper); color: var(--ink); text-decoration: none; }
+  .bar a.btnlink:hover { color: #000; border-color: var(--line); }
+  #status.ok { color: var(--ok); } #status.bad { color: var(--warn); }
+  .big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .big div { background: var(--paper); border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .big span { display: block; font-size: 13px; color: var(--muted); }
+  .big strong { font: bold 34px Georgia, serif; }
+  .big em { display: block; font-style: normal; font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .big div.alert { background: var(--warn); }
+  .big div.alert span, .big div.alert strong, .big div.alert em { color: #fff; }
+  .big div.alert em { font-weight: 700; }
+  .scroll { overflow-x: auto; background: var(--paper); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  table { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 14px; }
+  th, td { padding: 8px 10px; border-top: 1px solid var(--soft); text-align: right; white-space: nowrap; }
+  thead th { border-top: none; background: #f3f1ea; font-size: 12px; vertical-align: bottom; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  td small { display: block; color: var(--muted); font-size: 11px; }
+  td.none { color: #b9b6ae; }
+  td.sum, th.sum { font-weight: bold; border-left: 2px solid var(--line); }
+  tfoot td { font-weight: bold; border-top: 2px solid var(--line); }
+  a { color: #1a4f9c; } a:hover { color: #0f3470; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  .printstamp { display: none; }
+  @media print { .printstamp { display: block; margin-top: 10px; text-align: right; font-size: 12px; } }
+  .danger { margin-top: 28px; padding: 14px 16px; border: 1.5px solid var(--soft); border-radius: 10px; background: var(--paper); display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 14px; }
+  .danger strong { flex: 1 0 100%; font-size: 15px; }
+  .danger p { flex: 1 1 320px; margin: 0; color: var(--muted); }
+  .danger button { font: 600 14px system-ui, sans-serif; padding: 10px 16px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
+  .danger #wipe { background: var(--warn); color: #fff; border-color: var(--warn); }
+  .danger #wipe:disabled { background: #e7e4dd; color: #8f8c85; border-color: #d9d6cf; cursor: not-allowed; }
+  .danger #lockState { font-weight: 700; }
+  .danger #lockState.open { color: var(--warn); }
+  @media (max-width: 640px) { .big { grid-template-columns: 1fr; } }
+  @media print { body { background: #fff; } .big div.alert { background: #fff; border: 3px solid #b3261e; } .big div.alert span, .big div.alert strong, .big div.alert em { color: #b3261e; } .bar, .note, .danger { display: none !important; } .scroll, .big div { box-shadow: none; } table { min-width: 0; font-size: 11px; } th, td { padding: 4px 5px; } @page { size: letter landscape; margin: 0.4in; } }
+  #dlg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  #dlg[hidden] { display: none; }
+  #dlg .box { background: #fff; max-width: 420px; width: 100%; border-radius: 8px; padding: 18px; font-size: 16px; }
+  #dlg input { width: 100%; margin-top: 12px; font: 18px system-ui, sans-serif; padding: 10px; border: 1.5px solid var(--line); border-radius: 6px; }
+  #dlg .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Operation Christmas Child · Central-Missouri<br>All Churches Tally Totals</h1>
+  <div class="sub" id="weekLabel"></div>
+  <div class="bar">
+    <button class="primary" id="refresh" type="button">Refresh now</button>
+    <button id="print" type="button">Print</button>
+    <button id="codeBtn" type="button">Enter leader code</button>
+    <a class="btnlink" href="qr-codes.html">Church QR codes</a>
+    <span id="status" role="status"></span>
+  </div>
+  <div class="big">
+    <div><span>Total shoeboxes collected</span><strong id="tBoxes">—</strong></div>
+    <div id="cartonBox"><span>Total cartons packed, all churches</span><strong id="tCartons">—</strong><em id="truckNote"></em></div>
+    <div><span>Churches reporting</span><strong id="tChurches">—</strong></div>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead id="head"></thead>
+      <tbody id="body"></tbody>
+      <tfoot id="foot"></tfoot>
+    </table>
+  </div>
+  <div class="note">Each square shows shoeboxes collected that day. Cartons are counted once, for all churches together, in the box at the top. Numbers come from the days each church has saved. Click a church name to open its tally sheet.</div>
+  <div class="printstamp" id="printStamp"></div>
+  <div class="danger">
+    <strong>Start over: delete all data</strong>
+    <p>Removes every church's saved days from online storage, for clearing out test numbers or starting a new year. It cannot be undone from here. Print or save the totals first if you need them.</p>
+    <span id="lockState">Locked</span>
+    <button id="lockBtn" type="button">Unlock</button>
+    <button id="wipe" type="button" disabled>Delete all data</button>
+  </div>
+</div>
+
+<div id="dlg" hidden role="dialog" aria-modal="true"><div class="box"><label for="dlgInput" id="dlgMsg">Type the leader code.</label><input id="dlgInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="btns"><button id="dlgCancel" type="button">Cancel</button><button id="dlgOk" type="button">Save code</button></div></div></div>
+
+<script>
+// Trucks: each holds 350 cartons. At 1,000 cartons the count turns red (a fourth truck may be needed).
+const CARTONS_PER_TRUCK = 350, CARTON_ALERT = 1000;
+
+// The web address of the Google storage script (the same one the tally sheet uses).
+const STORAGE_URL = 'https://script.google.com/macros/s/AKfycbyrDyg84G7FofxLWgE45hN2ZgjALK_5jjrSFGVK-5JXr8zpPCpT7DL_9vy1wA41mSdnmQ/exec'; // STORAGE-ADDRESS-LINE
+
+const $ = id => document.getElementById(id);
+const CKEY = 'ttally-leader-code';
+const DAY_NAMES = ['Opening Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Final Monday'];
+const SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Final Mon'];
+const slugOf = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const getCode = () => { try { return localStorage.getItem(CKEY) || ''; } catch { return ''; } };
+const setCode = v => { try { if (v) localStorage.setItem(CKEY, v); else localStorage.removeItem(CKEY); } catch {} };
+const cloudOn = () => /^https:\/\/script\.google\.com\//.test(STORAGE_URL);
+function status(msg, cls) { $('status').textContent = msg; $('status').className = cls || ''; }
+
+function weekDates(start) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) start = '2026-11-16';
+  return DAY_NAMES.map((_, i) => { const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i); return d; });
+}
+
+function render(data) {
+  const dates = weekDates(data.start), fmt = d => (d.getMonth() + 1) + '/' + d.getDate();
+  $('weekLabel').textContent = 'Week of ' + dates[0].toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }) + ' through ' + dates[7].toLocaleDateString([], { month: 'long', day: 'numeric' });
+  $('head').innerHTML = '<tr><th>Church</th>' + SHORT.map((s, i) => `<th>${s}<br>${fmt(dates[i])}</th>`).join('') + '<th class="sum">Total<br>shoeboxes</th></tr>';
+  // churches from the list first, then any church that has saved days but is no longer on the list
+  const names = (data.churches || []).slice();
+  (data.days || []).forEach(d => { if (d.church && names.indexOf(d.church) < 0) names.push(d.church); });
+  const colBoxes = DAY_NAMES.map(() => 0), colCartons = DAY_NAMES.map(() => 0);
+  let allBoxes = 0, allCartons = 0, reporting = 0, rows = '';
+  names.forEach(name => {
+    const mine = (data.days || []).filter(d => d.church === name);
+    let boxes = 0, cartons = 0, cellsHtml = '';
+    DAY_NAMES.forEach((day, i) => {
+      const ds = mine.filter(d => d.weekday === day);
+      if (!ds.length) { cellsHtml += '<td class="none">—</td>'; return; }
+      const b = ds.reduce((t, d) => t + d.collected, 0), c = ds.reduce((t, d) => t + d.cartons, 0);
+      boxes += b; cartons += c; colBoxes[i] += b; colCartons[i] += c;
+      cellsHtml += `<td>${b.toLocaleString()}</td>`;
+    });
+    if (mine.length) reporting++;
+    allBoxes += boxes; allCartons += cartons;
+    rows += `<tr><td><a href="index.html#${esc(slugOf(name))}">${esc(name)}</a></td>${cellsHtml}<td class="sum">${boxes.toLocaleString()}</td></tr>`;
+  });
+  $('body').innerHTML = rows || '<tr><td colspan="10">No churches are listed yet in the Google Sheet (Churches tab).</td></tr>';
+  $('foot').innerHTML = '<tr><td>All churches</td>' + colBoxes.map(b => `<td>${b.toLocaleString()}</td>`).join('') + `<td class="sum">${allBoxes.toLocaleString()}</td></tr>`;
+  $('tBoxes').textContent = allBoxes.toLocaleString();
+  $('tCartons').textContent = allCartons.toLocaleString();
+  const trucks = Math.ceil(allCartons / CARTONS_PER_TRUCK), alertOn = allCartons >= CARTON_ALERT;
+  $('cartonBox').classList.toggle('alert', alertOn);
+  $('truckNote').textContent = alertOn
+    ? CARTON_ALERT.toLocaleString() + ' cartons reached: a fourth truck may be needed. This load needs ' + trucks + ' trucks (' + CARTONS_PER_TRUCK + ' cartons each).'
+    : '';
+  $('tChurches').textContent = reporting + ' of ' + names.length;
+}
+
+let busy = false;
+async function refresh() {
+  if (!cloudOn()) { status('Online storage is not connected yet.'); return; }
+  if (!getCode()) { $('codeBtn').textContent = 'Enter leader code'; status('Enter the leader code to see the totals.', 'bad'); return; }
+  $('codeBtn').textContent = 'Change leader code';
+  if (busy) return;
+  busy = true; status('Getting the latest numbers…');
+  try {
+    const res = await fetch(STORAGE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code: getCode(), action: 'totals' }) });
+    const out = await res.json();
+    if (!out.ok) {
+      if (out.error === 'wrong_code') { setCode(''); $('codeBtn').textContent = 'Enter leader code'; status('That leader code was not accepted. Enter it again.', 'bad'); }
+      else if (out.error === 'not_set_up') status('The leader code has not been typed into the Google Sheet (Settings tab) yet.', 'bad');
+      else status('Online storage had a problem (' + (out.error || 'unknown') + ').', 'bad');
+      return;
+    }
+    render(out);
+    status('Up to date ✓ ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 'ok');
+  } catch (e) {
+    status('Could not reach online storage. Check the internet connection and press Refresh.', 'bad');
+  } finally { busy = false; }
+}
+
+$('refresh').onclick = refresh;
+$('print').onclick = () => { stampPrint(); window.print(); };
+
+// Printed day and time, shown only on the printout (also when printing with Ctrl+P)
+function stampPrint() {
+  const d = new Date();
+  $('printStamp').textContent = 'Printed ' + d.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' at ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+window.addEventListener('beforeprint', stampPrint);
+
+// One small dialog: asks for typed text (input: true) or a yes/no
+function ask(msg, { input = false, okText = 'OK' } = {}) {
+  return new Promise(res => {
+    $('dlgMsg').textContent = msg; $('dlgInput').hidden = !input; $('dlgInput').value = ''; $('dlgOk').textContent = okText;
+    $('dlg').hidden = false; (input ? $('dlgInput') : $('dlgCancel')).focus();
+    const done = v => { $('dlg').hidden = true; res(v); };
+    $('dlgOk').onclick = () => done(input ? $('dlgInput').value.trim() : true);
+    $('dlgCancel').onclick = () => done(false);
+  });
+}
+$('dlgInput').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('dlgOk').click(); } };
+$('codeBtn').onclick = async () => { const v = await ask('Type the leader code.', { input: true, okText: 'Save code' }); if (v) { setCode(v); refresh(); } };
+
+// ===== Delete all data: stays locked until the leader code is typed again, then locks itself =====
+let unlockedCode = '', lockTimer = null;
+function setLock(code) {
+  unlockedCode = code || ''; clearTimeout(lockTimer);
+  $('wipe').disabled = !unlockedCode;
+  $('lockState').textContent = unlockedCode ? 'Unlocked for 1 minute' : 'Locked';
+  $('lockState').className = unlockedCode ? 'open' : '';
+  $('lockBtn').textContent = unlockedCode ? 'Lock again' : 'Unlock';
+  if (unlockedCode) lockTimer = setTimeout(() => setLock(''), 60000);
+}
+$('lockBtn').onclick = async () => {
+  if (unlockedCode) { setLock(''); return; }
+  if (!cloudOn()) { status('Online storage is not connected yet.'); return; }
+  const v = await ask('To unlock "Delete all data", type the leader code again.', { input: true, okText: 'Unlock' });
+  if (v) setLock(v);
+};
+$('wipe').onclick = async () => {
+  if (!unlockedCode) return;
+  const code = unlockedCode;
+  if (!(await ask('Delete ALL saved days for EVERY church? This cannot be undone.', { okText: 'Yes, delete everything' }))) return;
+  setLock('');
+  status('Deleting…');
+  try {
+    const res = await fetch(STORAGE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, action: 'wipe', confirm: 'DELETE' }) });
+    const out = await res.json();
+    if (!out.ok) { status(out.error === 'wrong_code' ? 'That leader code was not accepted. Nothing was deleted.' : 'Could not delete (' + (out.error || 'unknown') + '). Nothing was deleted.', 'bad'); return; }
+    await refresh();
+    status('All data deleted (' + out.removed + ' saved day' + (out.removed === 1 ? '' : 's') + '). Each device clears its old days the next time it connects.', 'ok');
+  } catch (e) { status('Could not reach online storage. Nothing was deleted.', 'bad'); }
+};
+setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 120000);
+render({ churches: [], days: [], start: '' });
+refresh();
+</script>
+</body>
+</html>
