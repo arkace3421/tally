@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d1d1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tally Sheet">
+<title>Daily Tally Sheet</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --paper: #ffffff; --ink: #1d1d1f; --muted: #6b6b70;
+    --line: #2b2b2b; --soft: #d9d6cf; --accent: #b3261e; --ok: #1f7a3a; --warn: #b3261e;
+    --field: #fbfaf7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif; }
+  .toolbar { max-width: 860px; margin: 16px auto 0; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .toolbar button { font: 600 14px system-ui, sans-serif; padding: 8px 14px; border-radius: 8px;
+    border: 1px solid var(--soft); background: var(--paper); color: var(--ink); cursor: pointer; }
+  .toolbar button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .toolbar button:hover { filter: brightness(0.95); }
+  .cloud { max-width: 860px; margin: 10px auto 0; padding: 0 16px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+    font: 14px system-ui, sans-serif; color: var(--muted); }
+  .cloud #churchLabel { font-weight: 700; color: var(--ink); }
+  .cloud .ok { color: var(--ok); } .cloud .bad, .cloud .warn { color: var(--warn); }
+  .cloud button { font: 13px system-ui, sans-serif; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--soft); background: #fff; color: var(--ink); cursor: pointer; }
+  .cloud button[hidden] { display: none; }
+  .sheet { max-width: 860px; margin: 12px auto 24px; background: var(--paper); padding: 32px 36px;
+    border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .sheet { position: relative; }
+  .qr { position: absolute; top: 20px; right: 24px; width: 104px; text-align: center; }
+  .qr #qr { width: 96px; height: 96px; margin: 0 auto; background: #fff; padding: 4px; box-sizing: content-box; }
+  .qr #qr img, .qr #qr canvas { width: 96px !important; height: 96px !important; display: block; }
+  .qrcap { font: 11px system-ui, sans-serif; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+  .qr.nolink #qr { border: 1.5px dashed var(--soft); display: flex; align-items: center; justify-content: center;
+    font: 11px system-ui, sans-serif; color: var(--muted); padding: 4px; }
+  h1 { padding: 0 120px; min-height: 96px; }
+  h1 { text-align: center; font-weight: normal; font-size: 18px; line-height: 1.4; margin: 0 0 24px; }
+  .info { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 24px; margin-bottom: 20px; }
+  .info label { display: flex; flex-direction: column; font-size: 14px; gap: 4px; }
+  .info input, .info select { font: 16px Georgia, serif; padding: 6px 8px; border: none;
+    border-bottom: 1.5px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
+  .info input[readonly] { background: transparent; font-weight: bold; }
+  .info input:focus, .info select:focus, .cell input:focus, .bottom input:focus { outline: 2px solid #4a7bd0; outline-offset: 1px; }
+  .leftbox { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; font-size: 14px;
+    border: 1.5px solid var(--line); padding: 6px 12px; align-self: end; }
+  .leftbox strong { font-size: 28px; }
+  .leftbox.low strong { color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { font-weight: normal; font-size: 14px; text-align: center; padding-bottom: 4px; }
+  td { border: 1.5px solid var(--line); height: 72px; padding: 0; position: relative; vertical-align: top; }
+  .num { position: absolute; top: 0; left: 0; width: 38px; height: 26px; border-right: 1.5px solid var(--line);
+    border-bottom: 1.5px solid var(--line); font-size: 14px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .num.used { color: var(--ink); }
+  .cell input { position: absolute; inset: 26px 6px 6px 40px; width: calc(100% - 46px); border: none; background: transparent;
+    font: 28px Georgia, serif; text-align: right; color: var(--ink); }
+  .cell input::-webkit-outer-spin-button, .cell input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .cell input[type=number] { -moz-appearance: textfield; }
+  td.rowtotal { font-size: 28px; text-align: center; vertical-align: middle; background: #f3f1ec; }
+  tr.pagehead td { display: none; }
+  #grid.multi tr.pagehead td { display: table-cell; border: none; height: auto; padding: 16px 2px 4px; font-size: 14px; font-weight: 600; }
+  #grid.multi tr.pagehead:first-child td { padding-top: 2px; }
+  @media print { #grid.multi tr.pagehead:not(:first-child) { break-before: page; } }
+  .bottomrow { display: flex; gap: 20px; align-items: flex-end; margin-top: 24px; }
+  .notebox { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 15px; align-self: stretch; }
+  .notebox textarea { flex: 1; min-height: 140px; resize: vertical; font: 16px Georgia, serif; color: var(--ink); background: var(--field); border: 1.5px solid var(--line); border-radius: 2px; padding: 8px; box-sizing: border-box; width: 100%; }
+  .notebox textarea:focus { outline: 2px solid #4a7bd0; outline-offset: 1px; }
+  @media (max-width: 640px) { .bottomrow { flex-direction: column; align-items: stretch; } .notebox textarea { min-height: 90px; } }
+  @media print { .notebox textarea { background: transparent; resize: none; } }
+  .bottom { margin: 0 0 0 auto; flex: 0 0 auto; width: min(100%, 460px); display: grid; grid-template-columns: 1fr 160px; gap: 14px 12px; align-items: end; }
+  .bottom .lbl { text-align: right; font-size: 15px; }
+  .bottom .val { border-bottom: 1.5px solid var(--line); display: flex; align-items: baseline; gap: 6px; padding: 0 4px 2px; min-height: 38px; }
+  .bottom .op { font-size: 24px; width: 18px; }
+  .bottom .val span.calc, .bottom input { font: 28px Georgia, serif; flex: 1; text-align: right; }
+  .bottom input { border: none; background: var(--field); width: 100%; color: var(--ink); }
+  .grand .lbl { font-size: 20px; }
+  .grand .val { border: 2px solid var(--line); min-height: 64px; justify-content: flex-end; align-items: center; }
+  .grand .val span.calc { font-size: 34px; font-weight: bold; }
+  .check { grid-column: 1 / -1; font: 14px system-ui, sans-serif; text-align: right; min-height: 20px; }
+  .check.ok { color: var(--ok); } .check.bad { color: var(--warn); }
+  .hint { font: 13px system-ui, sans-serif; color: var(--muted); }
+  .emailbar { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--soft); text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .emailbar button { font: 700 16px system-ui, sans-serif; padding: 12px 22px; border-radius: 8px; border: none;
+    background: var(--accent); color: #fff; cursor: pointer; }
+  .emailbar button:hover { filter: brightness(1.1); }
+  .emailbar button:disabled { opacity: .7; cursor: wait; }
+  .hint.sent { color: var(--ok); } .hint.failed { color: var(--warn); }
+  @media print { .emailbar { display: none !important; } }
+  .history { max-width: 860px; margin: 0 auto 40px; padding: 0 16px; font-family: system-ui, sans-serif; }
+  .history h2 { font-size: 16px; margin: 0 0 8px; }
+  .history ul { list-style: none; padding: 0; margin: 0; background: var(--paper); border-radius: 10px; overflow: hidden; }
+  .history li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--soft); font-size: 14px; }
+  .history li:first-child { border-top: none; }
+  .history li .meta { flex: 1; min-width: 200px; }
+  .history li button { font: 13px system-ui, sans-serif; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--soft); background: #fff; cursor: pointer; }
+  .week { max-width: 860px; margin: 0 auto 24px; padding: 0 16px; font-family: system-ui, sans-serif; }
+  .week h2 { font-size: 16px; margin: 0 0 4px; }
+  .week .hint { margin-bottom: 8px; }
+  .week table { width: 100%; border-collapse: collapse; background: var(--paper); border-radius: 10px; overflow: hidden; font-size: 14px; }
+  .week th, .week td { padding: 7px 8px; border-top: 1px solid var(--soft); text-align: right; height: auto; border-left: none; border-right: none; border-bottom: none; }
+  .week th { font-size: 12px; background: #f3f1ea; }
+  .week th:first-child, .week td:first-child { text-align: left; }
+  .week tr.none td { color: var(--muted); }
+  .week tr.tot td { font-weight: bold; border-top: 2px solid var(--line); }
+  .week .ok { color: #1e7a3c; font-weight: bold; } .week .bad { color: #b3261e; font-weight: bold; }
+  .history .empty { color: var(--muted); padding: 12px 14px; }
+  @media (max-width: 640px) {
+    .sheet { padding: 20px 12px; }
+    .info { grid-template-columns: 1fr; }
+    .qr { top: 12px; right: 10px; width: 68px; }
+    .qr #qr, .qr #qr img, .qr #qr canvas { width: 60px !important; height: 60px !important; }
+    .qrcap { font-size: 9px; }
+    h1 { padding: 0 72px 0 0; text-align: left; font-size: 16px; min-height: 70px; }
+    td { height: 58px; }
+    .num { width: 26px; height: 20px; font-size: 11px; }
+    .cell input { inset: 20px 3px 3px 4px; width: calc(100% - 7px); font-size: 20px; }
+    td.rowtotal { font-size: 20px; }
+  }
+  .sizecount { margin: 14px 0 4px; }
+  .sc-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+  .sc-title span { font-weight: 400; color: var(--muted); font-size: 12px; }
+  table.sc { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.sc td { border: 1px solid var(--line); height: auto; padding: 3px 0 4px; text-align: center; vertical-align: top; }
+  table.sc .sz { display: block; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--soft); padding-bottom: 2px; margin-bottom: 2px; }
+  table.sc .ct { display: block; font-size: 18px; font-weight: 600; min-height: 22px; }
+  table.sc td.has { background: #eef4ec; }
+  @media (max-width: 640px) { table.sc .ct { font-size: 14px; } table.sc .sz { font-size: 9px; } table.sc td { height: auto; } }
+  @media print {
+    table.sc td.has { background: transparent; }
+    body { background: #fff; }
+    .toolbar, .cloud, .history, .week, .hint, .check { display: none !important; }
+    .sheet { box-shadow: none; margin: 0; max-width: none; padding: 0; }
+    .info input, .info select, .bottom input { background: transparent; }
+    td.rowtotal { background: transparent; }
+    select { -webkit-appearance: none; appearance: none; }
+    /* Compact print: first page fits on one sheet of paper */
+    @page { size: letter; margin: 0.35in; }
+    h1 { font-size: 16px; margin: 0 0 6px; min-height: 0; }
+    .qr { width: 64px; top: 0; right: 0; }
+    .qr #qr, .qr #qr img, .qr #qr canvas { width: 58px !important; height: 58px !important; }
+    .qrcap { font-size: 8px; }
+    .info { gap: 4px 20px; margin-bottom: 8px; font-size: 12px; }
+    .info input, .info select { padding-top: 1px; padding-bottom: 1px; font-size: 14px; min-height: 0; height: auto; }
+    .leftbox { padding: 2px 8px; font-size: 12px; }
+    .leftbox strong { font-size: 18px; }
+    th { font-size: 11px; padding-bottom: 1px; }
+    td { height: 50px; }
+    .num { width: 28px; height: 18px; font-size: 11px; }
+    .cell input { inset: 17px 4px 2px 30px; width: calc(100% - 34px); font-size: 22px; }
+    td.rowtotal { font-size: 20px; }
+    .sizecount { margin: 6px 0 2px; }
+    .sc-title { font-size: 11px; margin-bottom: 2px; }
+    .sc-title span { font-size: 10px; }
+    table.sc td { padding: 1px 0; }
+    table.sc .sz { font-size: 9px; padding-bottom: 0; margin-bottom: 0; }
+    table.sc .ct { font-size: 13px; min-height: 15px; }
+    .bottomrow { margin-top: 8px; gap: 14px; }
+    .notebox { font-size: 12px; gap: 2px; }
+    .notebox textarea { min-height: 70px; font-size: 13px; padding: 4px; }
+    .bottom { gap: 4px 10px; width: 400px; }
+    .bottom .lbl { font-size: 12px !important; }
+    .bottom .val { min-height: 24px; padding-bottom: 0; }
+    .bottom .op { font-size: 16px; }
+    .bottom .val span.calc, .bottom input { font-size: 20px; }
+    .grand-lbl { font-size: 15px !important; }
+    .grand-val { min-height: 38px !important; }
+    .grand-val span.calc { font-size: 24px !important; }
+    #grid.multi tr.pagehead td { padding: 4px 2px 2px; font-size: 11px; }
+    *:focus { outline: none !important; }
+  }
+/* Big-number entry for phones */
+#kp{position:fixed;inset:0;z-index:40;background:#fff;color:#111;display:flex;flex-direction:column;font-family:system-ui,sans-serif;padding:10px 14px calc(10px + env(safe-area-inset-bottom));overflow-y:auto}
+#kp[hidden]{display:none}
+#kp .kptop{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px}
+#kp .kptop strong{font-size:16px}
+#kp .kptop button{font:600 15px system-ui,sans-serif;padding:10px 14px;min-height:44px;border-radius:8px;border:1px solid #bbb;background:#fff;color:#111}
+#kp .kpcarton{text-align:center;font-size:22px;margin-top:8px;color:#444}
+#kp .kpvalue{text-align:center;font:bold 104px/1 Georgia,serif;min-height:104px;margin:2px 0 0}
+#kp .kpvalue.empty{color:#c9c6bf}
+#kp .kpunit{text-align:center;font-size:15px;color:#666;min-height:20px}
+#kp .kpnav{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin:10px 0}
+#kp .kpnav button,#kp .kpsame{font:700 20px system-ui,sans-serif;min-height:60px;border-radius:12px;border:1.5px solid #2b2b2b;background:#fff;color:#111}
+#kp .kpnav .next{background:#1d1d1f;color:#fff}
+#kp .kpsame{width:100%;font-size:17px;min-height:50px;margin-bottom:10px;border-color:#bbb}
+#kp .kpkeys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:1;min-height:280px}
+#kp .kpkeys button{font:600 34px system-ui,sans-serif;border-radius:12px;border:1.5px solid #cfccc5;background:#f6f4ef;color:#111;min-height:62px;touch-action:manipulation}
+#kp .kpkeys button.fn{font-size:18px;background:#fff}
+#kp .kpkeys button:active,#kp .kpnav button:active{filter:brightness(.9)}
+#kp .kpstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;text-align:center}
+#kp .kpstats div{border:1.5px solid #2b2b2b;border-radius:10px;padding:6px 2px}
+#kp .kpstats span{display:block;font-size:12px;color:#555}
+#kp .kpstats strong{font:bold 30px Georgia,serif}
+#kp .kpstats .low strong{color:#b3261e}
+.toolbar button#bigEntry{background:#b3261e;color:#fff;border-color:#b3261e}
+@media (max-width:640px){.toolbar button#bigEntry{flex:1 0 100%;font-size:18px;padding:14px;order:-1}.bottom input,.bottom .val span.calc{font-size:30px}.info input,.info select{font-size:18px;padding:10px 8px}}
+@media print{#kp{display:none!important}}
+.printstamp{display:none}
+@media print{.printstamp{display:block;margin-top:10px;text-align:right;font:12px system-ui,sans-serif;color:#1d1d1f}}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+#dlg[hidden]{display:none!important}
+#dlg .box{background:#fff;color:#111;max-width:420px;width:100%;border-radius:8px;padding:18px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:16px system-ui,sans-serif}
+#dlg .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+#dlg .btns button{font:600 15px system-ui,sans-serif;padding:8px 16px;border-radius:8px;border:1px solid #bbb;background:#fff;color:#111;cursor:pointer;min-height:44px}
+#dlg textarea{width:100%;box-sizing:border-box;height:180px;margin-top:10px;font:13px monospace}
+#dlg input,#dlg select{width:100%;box-sizing:border-box;margin-top:12px;font:18px system-ui,sans-serif;padding:10px;border:1.5px solid #2b2b2b;border-radius:6px;background:#fff;color:#111}
+#dlg [hidden]{display:none}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button class="primary" id="nextDay" title="Saves today and starts a new sheet with numbers carried over">Save &amp; start next day</button>
+  <button id="saveDay">Save this day</button>
+  <button id="saveFile" title="Saves a copy of this sheet, with all your numbers and saved days, to your Downloads folder">Save to Downloads</button>
+  <button id="print">Print</button>
+  <button id="clear">Clear sheet</button>
+  <button id="bigEntry" type="button" title="One carton at a time with big numbers, made for a phone">Big number entry</button>
+</div>
+<div class="cloud" id="cloudBar">
+  <span id="churchLabel"></span>
+  <span id="cloudStatus" role="status"></span>
+  <button id="cloudCode" type="button" hidden>Enter access code</button>
+  <button id="churchChange" type="button" hidden>Change church</button>
+</div>
+
+<div class="sheet">
+  <div class="qr" id="qrWrap" title="Scan to open this tally sheet">
+    <div id="qr"></div>
+    <div class="qrcap" id="qrCap">Scan to open</div>
+  </div>
+  <h1>Operation Christmas Child<br>Central-Missouri Daily Tally Sheet</h1>
+
+  <div class="info">
+    <label>Drop-off Location <input id="location" type="text" autocomplete="off"></label>
+    <label>Church Name <input id="church" type="text" autocomplete="off"></label>
+    <label>Date <input id="date" type="date"></label>
+    <label>Weekday
+      <select id="weekday">
+        <option>Opening Monday</option><option>Tuesday</option><option>Wednesday</option>
+        <option>Thursday</option><option>Friday</option><option>Saturday</option>
+        <option>Sunday</option><option>Final Monday</option>
+      </select>
+    </label>
+    <label>First carton # today <input id="firstCarton" type="number" min="1" value="1"></label>
+    <div class="hint" style="align-self:end">Carton numbers continue from yesterday's last carton. Type how many shoeboxes are in each carton.</div>
+    <label>Empty cartons on hand at start of day <input id="cartonsStart" type="number" min="0" placeholder="How many cartons you started with"></label>
+    <div class="leftbox">
+      <span>Cartons left</span>
+      <strong id="cartonsLeft">—</strong>
+      <span class="hint" id="cartonsUsed"></span>
+    </div>
+  </div>
+
+  <table>
+    <thead><tr><th colspan="5"></th><th>Totals</th></tr></thead>
+    <tbody id="grid"></tbody>
+  </table>
+
+  <div class="sizecount">
+    <div class="sc-title">Cartons by shoebox count <span>(how many cartons on the sheet hold 1, 2, 3 … 22 shoeboxes)</span></div>
+    <table class="sc"><tbody id="sizeCount"></tbody></table>
+  </div>
+
+  <div class="bottomrow">
+  <label class="notebox">Message / notes
+    <textarea id="note" placeholder="Add a message for this day (included in the email)"></textarea>
+  </label>
+  <div class="bottom">
+    <div class="lbl">Total Shoeboxes in Cartons Today:</div>
+    <div class="val"><span class="op"></span><span class="calc" id="inCartons">0</span></div>
+
+    <div class="lbl">Shoeboxes Not In Cartons Yesterday:</div>
+    <div class="val"><span class="op">&minus;</span><input id="yesterday" type="number" min="0" value="0"></div>
+
+    <div class="lbl">Shoeboxes Not in Cartons Today:</div>
+    <div class="val"><span class="op">+</span><input id="today" type="number" min="0" value="0"></div>
+
+    <div class="lbl" style="font-size:15px">Total from today's drop-off forms <span class="hint">(optional, to check)</span>:</div>
+    <div class="val"><span class="op"></span><input id="forms" type="number" min="0" placeholder=""></div>
+
+    <div class="lbl grand-lbl" style="font-size:20px; align-self:center">Total Shoeboxes Collected Today:</div>
+    <div class="val grand-val" style="border:2px solid var(--line); min-height:64px; align-items:center"><span class="calc" id="collected" style="font-size:34px;font-weight:bold">0</span></div>
+
+    <div class="check" id="check"></div>
+  </div>
+  </div>
+
+  <div class="printstamp" id="printStamp"></div>
+
+  <div class="emailbar">
+    <button id="email" type="button">Email end-of-day tally</button>
+    <div class="hint" id="emailStatus">Sends today's tally to the area team leaders.</div>
+  </div>
+</div>
+
+<div class="week">
+  <h2>Week count — Opening Monday to Final Monday</h2>
+  <div class="hint">Built from this church's saved days. Type each day's drop-off forms total on the sheet to see the difference.</div>
+  <table><thead><tr><th>Day</th><th>Date</th><th>Cartons</th><th>In cartons</th><th>Collected</th><th>Drop-off forms</th><th>Difference</th><th>Running total</th></tr></thead><tbody id="weekBody"></tbody></table>
+</div>
+
+<div class="history">
+  <h2>Saved days</h2>
+  <ul id="historyList"></ul>
+</div>
+
+<div id="kp" hidden role="dialog" aria-modal="true" aria-label="Big number entry">
+  <div class="kptop"><strong id="kpWhere"></strong><button id="kpClose" type="button">Done / full sheet</button></div>
+  <div class="kpcarton" id="kpCarton">Carton 1</div>
+  <div class="kpvalue empty" id="kpValue" aria-live="polite">0</div>
+  <div class="kpunit" id="kpUnit">shoeboxes in this carton</div>
+  <div class="kpnav"><button id="kpPrev" type="button">Back</button><button class="next" id="kpNext" type="button">Next carton</button></div>
+  <button class="kpsame" id="kpSame" type="button">Same as last carton</button>
+  <div class="kpkeys" id="kpKeys"></div>
+  <div class="kpstats">
+    <div><span>Cartons today</span><strong id="kpUsed">0</strong></div>
+    <div><span>Shoeboxes in cartons</span><strong id="kpSum">0</strong></div>
+    <div id="kpLeftBox"><span>Cartons left</span><strong id="kpLeft">—</strong></div>
+  </div>
+</div>
+<div id="dlg" hidden role="dialog" aria-modal="true"><div class="box"><div id="dlgMsg"></div><textarea id="dlgText" hidden readonly></textarea><input id="dlgInput" type="text" hidden autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Access code"><select id="dlgSelect" hidden aria-label="Church"></select><div class="btns"><button id="dlgCancel" type="button">Cancel</button><button id="dlgOk" type="button">OK</button></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+// A clean copy of this page, captured before anything is filled in, used by "Save to Downloads"
+const PAGE_SOURCE = (() => {
+  const d = document.documentElement.cloneNode(true);
+  d.querySelectorAll('script').forEach(sc => {
+    const src = sc.getAttribute('src') || '';
+    const ours = src ? /qrcode/.test(src) : sc.textContent.includes("BASE_KEY = 'ttally-current");
+    if (!ours) sc.remove();
+  });
+  return '<!doctype html>\n' + d.outerHTML;
+})();
+// Numbers saved into this file by "Save to Downloads" (null in a blank copy)
+const EMBEDDED = null; // EMBEDDED-DATA-LINE
+
+// ===== Online storage (Google) =====
+// The web address of the Google storage script. Left empty, the sheet only saves on this device.
+const STORAGE_URL = 'https://script.google.com/macros/s/AKfycbyrDyg84G7FofxLWgE45hN2ZgjALK_5jjrSFGVK-5JXr8zpPCpT7DL_9vy1wA41mSdnmQ/exec'; // STORAGE-ADDRESS-LINE
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+// ===== Which church this sheet belongs to =====
+// Each church has its own link (the page address ending in #church-name) and its own saved days.
+const slugOf = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const CH = slugOf(decodeURIComponent((location.hash || '').replace(/^#/, ''))) || store.get('ttally-church', '') || (EMBEDDED && EMBEDDED.church) || '';
+let CHURCHES = store.get('ttally-churches', []);
+let CHNAME = CHURCHES.find(c => slugOf(c) === CH) || '';
+if (CH) store.set('ttally-church', CH);
+window.addEventListener('hashchange', () => location.reload());
+
+const ROWS = 8, COLS = 5, BASE_KEY = 'ttally-current-v2';
+const SUF = CH ? ':' + CH : '';
+const KEY = BASE_KEY + SUF, HKEY = 'ttally-history-v2' + SUF, TKEY = 'ttally-removed-v1' + SUF, CKEY = 'ttally-access-code';
+
+// In-page dialogs
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch { return true; } })();
+function ask(msg, { okText = 'OK', cancelText = null, cancel = true, text = null, extra = null, input = false, choices = null } = {}) {
+  return new Promise(res => {
+    $('dlgMsg').textContent = msg;
+    const ta = $('dlgText'); ta.hidden = text === null; if (text !== null) ta.value = text;
+    const inp = $('dlgInput'); inp.hidden = !input; inp.value = '';
+    const sel = $('dlgSelect'); sel.hidden = !choices; sel.innerHTML = '';
+    if (choices) choices.forEach(c => { const o = document.createElement('option'); o.textContent = c; sel.append(o); });
+    const ok = $('dlgOk'), cn = $('dlgCancel');
+    ok.textContent = okText; cn.hidden = !cancel; cn.textContent = cancelText || (extra ? 'Close' : 'Cancel');
+    $('dlg').hidden = false; (input ? inp : choices ? sel : ok).focus();
+    const done = v => { $('dlg').hidden = true; ok.onclick = cn.onclick = inp.onkeydown = null; res(v); };
+    ok.onclick = async () => { if (extra) { await extra(); return; } done(input ? inp.value.trim() : choices ? sel.value : true); };
+    cn.onclick = () => done(false);
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ok.click(); } };
+  });
+}
+const tell = msg => ask(msg, { cancel: false });
+
+// Build grid — pages of 40 cartons; Tab past the last square adds another page
+const PER_PAGE = ROWS * COLS;
+const grid = $('grid'), cells = [], rowTotals = [], pages = [];
+function addPage() {
+  const pg = { rows: [] };
+  const head = document.createElement('tr'); head.className = 'pagehead';
+  const htd = document.createElement('td'); htd.colSpan = COLS + 1; head.append(htd);
+  grid.append(head); pg.head = head; pg.headCell = htd;
+  for (let r = 0; r < ROWS; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < COLS; c++) {
+      const td = document.createElement('td'); td.className = 'cell';
+      const num = document.createElement('div'); num.className = 'num';
+      const inp = document.createElement('input');
+      inp.type = 'number'; inp.min = '0'; inp.inputMode = 'numeric';
+      td.append(num, inp); tr.append(td);
+      cells.push({ num, inp });
+      inp.addEventListener('keydown', onCellKey);
+      inp.addEventListener('input', onCellInput);
+    }
+    const tot = document.createElement('td'); tot.className = 'rowtotal'; tr.append(tot);
+    rowTotals.push(tot); grid.append(tr); pg.rows.push(tr);
+  }
+  pages.push(pg);
+  grid.classList.toggle('multi', pages.length > 1);
+}
+function setPages(k) {
+  k = Math.max(1, k);
+  while (pages.length < k) addPage();
+  while (pages.length > k) {
+    const pg = pages.pop();
+    pg.head.remove(); pg.rows.forEach(tr => tr.remove());
+    cells.splice(-PER_PAGE); rowTotals.splice(-ROWS);
+  }
+  grid.classList.toggle('multi', pages.length > 1);
+}
+// As soon as the last square gets a number, add the next page of 40 (works with Tab, Enter, or a phone keyboard)
+function onCellInput(e) {
+  if (e.target === cells[cells.length - 1].inp && e.target.value !== '') { addPage(); recalc(); }
+}
+function onCellKey(e) {
+  const i = cells.findIndex(c => c.inp === e.target);
+  const last = i === cells.length - 1;
+  if (e.key === 'Tab' && !e.shiftKey && last && e.target.value !== '') {
+    e.preventDefault(); addPage(); recalc(); cells[i + 1].inp.focus();
+  } else if (e.key === 'Enter') {
+    e.preventDefault(); (cells[i + 1] ? cells[i + 1].inp : $('today')).focus();
+  }
+}
+addPage();
+
+// Cartons-by-count table: two rows, 1–11 and 12–22
+const SC_MAX = 22, SC_PER_ROW = 11, scCells = {};
+for (let r = 0; r < SC_MAX / SC_PER_ROW; r++) {
+  const tr = document.createElement('tr');
+  for (let k = 1; k <= SC_PER_ROW; k++) {
+    const size = r * SC_PER_ROW + k, td = document.createElement('td');
+    td.innerHTML = `<span class="sz">${size}</span><span class="ct"></span>`;
+    td.title = `Cartons with ${size} shoebox${size > 1 ? 'es' : ''}`;
+    tr.append(td); scCells[size] = td;
+  }
+  $('sizeCount').append(tr);
+}
+function updateSizeCount() {
+  const tally = {};
+  cells.forEach(c => { if (c.inp.value !== '') { const v = n(c.inp.value); tally[v] = (tally[v] || 0) + 1; } });
+  for (let size = 1; size <= SC_MAX; size++) {
+    const ct = tally[size] || 0, td = scCells[size];
+    td.querySelector('.ct').textContent = ct ? ct : '';
+    td.classList.toggle('has', ct > 0);
+  }
+}
+const n = v => { const x = parseInt(v, 10); return isNaN(x) ? 0 : x; };
+const fmtDate = d => { const [y, m, dd] = d.split('-'); return y && m && dd ? `${+m}/${+dd}/${y}` : d; };
+
+// The drop-off location is this church; it cannot be changed on the sheet
+function lockChurch() {
+  const loc = $('location');
+  if (CHNAME) { loc.value = CHNAME; loc.readOnly = true; if (!$('church').value) $('church').value = CHNAME; }
+  $('churchLabel').textContent = CHNAME || '';
+  document.title = CHNAME ? 'Daily Tally Sheet - ' + CHNAME : 'Daily Tally Sheet';
+}
+
+function recalc() {
+  const first = Math.max(1, n($('firstCarton').value) || 1);
+  let sum = 0, lastUsed = -1;
+  cells.forEach((c, i) => {
+    c.num.textContent = first + i;
+    c.inp.setAttribute('aria-label', `Carton ${first + i} shoebox count`);
+    const filled = c.inp.value !== '';
+    c.num.classList.toggle('used', filled);
+    if (filled) lastUsed = i;
+  });
+  const dayLabel = [$('weekday').value, $('date').value ? fmtDate($('date').value) : '', $('location').value].filter(Boolean).join(' · ');
+  pages.forEach((pg, p) => {
+    let ps = 0;
+    for (let r = p * ROWS; r < (p + 1) * ROWS; r++) {
+      let rs = 0, any = false;
+      for (let c = 0; c < COLS; c++) { const v = cells[r*COLS+c].inp.value; if (v !== '') { any = true; rs += n(v); } }
+      rowTotals[r].textContent = any ? rs : '';
+      ps += rs;
+    }
+    sum += ps;
+    pg.headCell.textContent = `Page ${p + 1} of ${pages.length} · ${dayLabel || 'Daily Tally'} · Cartons ${first + p * PER_PAGE}–${first + (p + 1) * PER_PAGE - 1} · Page total: ${ps}`;
+  });
+  const used = cells.filter(c => c.inp.value !== '').length;
+  const startV = $('cartonsStart').value, box = $('cartonsLeft').parentElement;
+  let cartonsLeft = null;
+  if (startV === '') { $('cartonsLeft').textContent = '—'; $('cartonsUsed').textContent = `${used} used today`; box.classList.remove('low'); }
+  else {
+    cartonsLeft = n(startV) - used;
+    $('cartonsLeft').textContent = cartonsLeft;
+    $('cartonsUsed').textContent = `${n(startV)} at start − ${used} used` + (cartonsLeft < 0 ? ' (more used than you started with!)' : '');
+    box.classList.toggle('low', cartonsLeft <= 2);
+  }
+  const collected = sum - n($('yesterday').value) + n($('today').value);
+  updateSizeCount();
+  $('inCartons').textContent = sum;
+  $('collected').textContent = collected;
+  const forms = $('forms').value, chk = $('check');
+  if (forms === '') { chk.textContent = ''; chk.className = 'check'; }
+  else if (n(forms) === collected) { chk.textContent = '✓ Matches the drop-off forms'; chk.className = 'check ok'; }
+  else { const d = collected - n(forms); chk.textContent = `✗ Off by ${Math.abs(d)} (${d > 0 ? 'tally is higher' : 'forms are higher'})`; chk.className = 'check bad'; }
+  save();
+  return { sum, collected, used, cartonsLeft, lastCarton: lastUsed >= 0 ? first + lastUsed : first - 1 };
+}
+
+function snapshot() {
+  return {
+    location: $('location').value, church: $('church').value, date: $('date').value,
+    weekday: $('weekday').value, firstCarton: $('firstCarton').value, cartonsStart: $('cartonsStart').value,
+    yesterday: $('yesterday').value, today: $('today').value, forms: $('forms').value,
+    note: $('note').value, pages: pages.length,
+    counts: cells.map(c => c.inp.value)
+  };
+}
+function load(s) {
+  ['location','church','date','weekday','firstCarton','cartonsStart','yesterday','today','forms'].forEach(k => { $(k).value = s[k] !== undefined ? s[k] : (k === 'cartonsStart' || k === 'forms' ? '' : $(k).value); });
+  $('note').value = s.note || '';
+  lockChurch();
+  const counts = s.counts || [];
+  let lastFilled = -1; counts.forEach((v, i) => { if (v !== '' && v != null) lastFilled = i; });
+  setPages(Math.max(n(s.pages) || 1, Math.ceil((lastFilled + 1) / PER_PAGE)));
+  cells.forEach((c, i) => c.inp.value = counts[i] || '');
+  if (cells[cells.length - 1].inp.value !== '') addPage();
+  recalc();
+}
+let loading = false;
+function save() { if (!loading) { const s = snapshot(); s.savedAt = Date.now(); store.set(KEY, s); } }
+
+const sameDay = (a, b) => a.date === b.date && a.weekday === b.weekday && a.location === b.location;
+const sortDays = h => h.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (n(a.firstCarton) - n(b.firstCarton)));
+
+function saveToHistory() {
+  const s = snapshot(), r = recalc();
+  s.inCartons = r.sum; s.collected = r.collected; s.lastCarton = r.lastCarton; s.savedAt = Date.now();
+  const h = store.get(HKEY, []);
+  const idx = h.findIndex(x => sameDay(x, s));
+  if (idx >= 0) h[idx] = s; else h.push(s);
+  store.set(HKEY, h);
+  store.set(TKEY, store.get(TKEY, []).filter(t => !sameDay(t, s)));
+  renderHistory(); queueSync();
+  return s;
+}
+
+// National Collection Week dates, counted from the Opening Monday set in the Google Sheet's Settings tab
+const DAY_NAMES = ['Opening Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Final Monday'];
+let NCW_DATES = {};
+function setWeekStart(start) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start || '')) start = '2026-11-16';
+  NCW_DATES = {};
+  DAY_NAMES.forEach((day, i) => { const d = new Date(start + 'T12:00:00'); d.setDate(d.getDate() + i); NCW_DATES[day] = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+}
+setWeekStart(store.get('ttally-week-start', ''));
+$('weekday').addEventListener('change', () => { const d = NCW_DATES[$('weekday').value]; if (d) { $('date').value = d; recalc(); } });
+function renderWeek() {
+  const h = store.get(HKEY, []), body = $('weekBody'); if (!body) return;
+  body.innerHTML = '';
+  let run = 0, tIn = 0, tCol = 0, tForms = 0, formsDays = 0, tCart = 0;
+  Object.keys(NCW_DATES).forEach(day => {
+    const ds = h.filter(x => x.weekday === day);
+    const tr = document.createElement('tr');
+    const fmtD = NCW_DATES[day].slice(5).replace('-', '/');
+    if (!ds.length) { tr.className = 'none'; tr.innerHTML = `<td>${day}</td><td>${fmtD}</td><td colspan="6" style="text-align:left">not saved yet</td>`; body.append(tr); return; }
+    const inC = ds.reduce((t, x) => t + n(x.inCartons), 0), col = ds.reduce((t, x) => t + n(x.collected), 0);
+    const cart = ds.reduce((t, x) => t + (x.counts || []).filter(v => v !== '' && v != null).length, 0);
+    const lo = Math.min(...ds.map(x => n(x.firstCarton))), hi = Math.max(...ds.map(x => n(x.lastCarton)));
+    const hasForms = ds.some(x => x.forms !== '' && x.forms != null);
+    const forms = ds.reduce((t, x) => t + n(x.forms), 0);
+    run += col; tIn += inC; tCol += col; tCart += cart;
+    let diff = '—';
+    if (hasForms) { tForms += forms; formsDays++; const d = col - forms; diff = d === 0 ? '<span class="ok">✓ 0</span>' : `<span class="bad">${d > 0 ? '+' : '−'}${Math.abs(d)} ${d > 0 ? 'tally higher' : 'forms higher'}</span>`; }
+    tr.innerHTML = `<td>${day}</td><td>${fmtD}</td><td>${cart ? lo + '–' + hi : '—'}</td><td>${inC.toLocaleString()}</td><td>${col.toLocaleString()}</td><td>${hasForms ? forms.toLocaleString() : '—'}</td><td>${diff}</td><td>${run.toLocaleString()}</td>`;
+    body.append(tr);
+  });
+  const tr = document.createElement('tr'); tr.className = 'tot';
+  const d = formsDays ? tCol - tForms : null;
+  tr.innerHTML = `<td>Week</td><td></td><td>${tCart} cartons</td><td>${tIn.toLocaleString()}</td><td>${tCol.toLocaleString()}</td><td>${formsDays ? tForms.toLocaleString() : '—'}</td><td>${d === null ? '—' : d === 0 ? '<span class="ok">✓ 0</span>' : `<span class="bad">${d > 0 ? '+' : '−'}${Math.abs(d)}</span>`}</td><td>${run.toLocaleString()}</td>`;
+  body.append(tr);
+}
+function renderHistory() {
+  renderWeek();
+  const h = store.get(HKEY, []), ul = $('historyList');
+  ul.innerHTML = '';
+  if (!h.length) { ul.innerHTML = '<li class="empty">No saved days yet. Use “Save this day” or “Save &amp; start next day”.</li>'; return; }
+  let week = 0;
+  h.forEach((s, i) => {
+    week += s.collected || 0;
+    const li = document.createElement('li');
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = `${s.weekday} · ${s.date || 'no date'} · ${s.location || 'no location'}${s.church && s.church !== s.location ? ' (' + s.church + ')' : ''} — ${s.collected} collected, cartons ${s.firstCarton}–${s.lastCarton}`;
+    const open = document.createElement('button'); open.textContent = 'Open';
+    open.onclick = async () => { if (await ask('Open this saved day? Unsaved changes on the current sheet will be replaced.')) { loading = true; load(s); loading = false; save(); window.scrollTo(0,0); } };
+    const del = document.createElement('button'); del.textContent = 'Remove';
+    del.onclick = async () => {
+      if (!(await ask('Remove this saved day?' + (cloudReady() ? ' It is also removed from online storage for everyone at this church.' : '')))) return;
+      const now = store.get(HKEY, []).filter(x => !sameDay(x, s));
+      const gone = store.get(TKEY, []).filter(t => !sameDay(t, s));
+      gone.push({ date: s.date, weekday: s.weekday, location: s.location, deleted: true, savedAt: Date.now() });
+      store.set(HKEY, now); store.set(TKEY, gone); renderHistory(); queueSync();
+    };
+    li.append(meta, open, del); ul.append(li);
+  });
+  const li = document.createElement('li');
+  li.innerHTML = `<div class="meta"><strong>Total collected across saved days: ${week}</strong></div>`;
+  ul.append(li);
+}
+
+$('saveDay').onclick = async () => {
+  saveToHistory();
+  if (cloudReady()) return;
+  if (await ask('Day saved on this device. Also save a copy with all your numbers to your Downloads folder?', { okText: 'Save to Downloads', cancelText: 'Not now' })) saveFile();
+};
+$('saveFile').onclick = () => saveFile();
+
+// Saves this page as a file with the current sheet and all saved days built in
+async function saveFile() {
+  const cur = store.get(KEY, null) || snapshot();
+  const data = { savedAt: Date.now(), church: CH, current: cur, history: store.get(HKEY, []) };
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  const html = PAGE_SOURCE.replace(/^const EMBEDDED = .*; \/\/ EMBEDDED-DATA-LINE$/m, () => 'const EMBEDDED = ' + json + '; // EMBEDDED-DATA-LINE');
+  const filename = 'Daily Tally Sheet' + (CHNAME ? ' - ' + CHNAME.replace(/[^\w .-]+/g, ' ') : '') + '.html';
+  if (IN_FRAME) { tell('Saving a file is not available in this view.'); return; }
+  const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  const a = document.createElement('a'); a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  tell('Saved to your Downloads folder. If a file with that name was already there, your browser adds a number to the name.');
+}
+$('nextDay').onclick = () => {
+  const s = saveToHistory();
+  const days = [...$('weekday').options].map(o => o.value);
+  const nextWeekday = days[Math.min(days.indexOf(s.weekday) + 1, days.length - 1)];
+  let nextDate = '';
+  if (s.date) { const d = new Date(s.date + 'T12:00:00'); d.setDate(d.getDate() + 1); nextDate = d.toISOString().slice(0, 10); }
+  load({ location: s.location, church: s.church, date: nextDate, weekday: nextWeekday,
+    firstCarton: String(s.lastCarton + 1),
+    cartonsStart: s.cartonsStart === '' ? '' : String(Math.max(0, n(s.cartonsStart) - s.counts.filter(v => v !== '').length)),
+    yesterday: s.today || '0', today: '0', forms: '', note: '', pages: 1, counts: [] });
+  window.scrollTo(0, 0);
+};
+$('print').onclick = () => {
+  if (IN_FRAME) { tell('Printing is blocked in this view. Open the tally sheet in its own browser tab to print.'); return; }
+  stampPrint(); window.print();
+};
+
+// Printed day and time, shown only on the printout (also when printing with Ctrl+P)
+function stampPrint() {
+  const d = new Date();
+  $('printStamp').textContent = 'Printed ' + d.toLocaleDateString([], { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ' at ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+window.addEventListener('beforeprint', stampPrint);
+
+
+const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// Builds a filled-in copy of the actual sheet (grid, 1–22 counts, totals) to attach to the email
+function buildSheetSnapshot(title) {
+  const r = recalc(), first = Math.max(1, n($('firstCarton').value) || 1);
+  const day = [$('weekday').value, $('date').value ? fmtDate($('date').value) : ''].filter(Boolean).join(' · ');
+  const where = [$('location').value, $('church').value].filter((v, i, a) => v && a.indexOf(v) === i).map(esc).join(' / ');
+  let pagesHtml = '';
+  pages.forEach((pg, p) => {
+    let rowsHtml = '', ps = 0;
+    for (let rr = 0; rr < ROWS; rr++) {
+      let tds = '', rs = 0, any = false;
+      for (let c = 0; c < COLS; c++) {
+        const i = p * PER_PAGE + rr * COLS + c, v = cells[i].inp.value;
+        if (v !== '') { any = true; rs += n(v); }
+        tds += `<td><i${v !== '' ? ' class=u' : ''}>${first + i}</i><b>${esc(v)}</b></td>`;
+      }
+      ps += rs;
+      rowsHtml += `<tr>${tds}<td class=t>${any ? rs : ''}</td></tr>`;
+    }
+    pagesHtml += `<div class=pg${p ? ' style="break-before:page"' : ''}><div class=ph>${esc(day) || 'Daily Tally'}${where ? ' · ' + where : ''} — Page ${p + 1} of ${pages.length} · Cartons ${first + p * PER_PAGE}–${first + (p + 1) * PER_PAGE - 1} · Page total: <b>${ps}</b></div><table class=g><tr><th colspan=${COLS}></th><th>Totals</th></tr>${rowsHtml}</table></div>`;
+  });
+  let sc = '';
+  for (let row = 0; row < SC_MAX / SC_PER_ROW; row++) {
+    sc += '<tr>';
+    for (let k = 1; k <= SC_PER_ROW; k++) { const size = row * SC_PER_ROW + k, ct = scCells[size].querySelector('.ct').textContent; sc += `<td${ct ? ' class=h' : ''}><i>${size}</i><b>${ct}</b></td>`; }
+    sc += '</tr>';
+  }
+  const note = $('note').value.trim(), forms = $('forms').value;
+  const css = `body{font:15px Georgia,serif;color:#1d1d1f;background:#f6f4ef;margin:0}.w{max-width:860px;margin:16px auto;background:#fff;padding:24px 28px}h1{font-weight:normal;font-size:19px;text-align:center;margin:0 0 14px}
+.info{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;font-size:14px;margin-bottom:14px}.info b{font-weight:normal;border-bottom:1px solid #2b2b2b;display:block;min-height:20px;font-size:16px}
+.ph{font-size:13px;margin:14px 0 4px;color:#333}table{border-collapse:collapse;width:100%;table-layout:fixed}th{font-weight:normal;font-size:13px}
+.g td{border:1.5px solid #2b2b2b;height:46px;vertical-align:top;position:relative}.g i{position:absolute;top:0;left:0;font-style:normal;font-size:11px;color:#999;border-right:1px solid #2b2b2b;border-bottom:1px solid #2b2b2b;padding:1px 5px}.g i.u{color:#1d1d1f}
+.g b{display:block;text-align:right;font-weight:normal;font-size:22px;padding:16px 6px 0}.g td.t{background:#f3f1ec;text-align:center;vertical-align:middle;font-size:20px}
+.sc{margin-top:14px}.sc td{border:1px solid #2b2b2b;text-align:center;padding:2px 0}.sc i{display:block;font-style:normal;font-size:10px;color:#777;border-bottom:1px solid #ddd}.sc b{display:block;min-height:18px}.sc td.h{background:#eef4ec}
+.tot{margin:16px 0 0 auto;width:440px;max-width:100%}.tot td{padding:5px 6px;text-align:right}.tot td+td{border-bottom:1px solid #2b2b2b;font-size:20px;width:120px}.tot tr.gr td{font-size:18px}.tot tr.gr td+td{border:2px solid #2b2b2b;font-size:26px;font-weight:bold}
+.note{margin-top:14px;border:1px solid #2b2b2b;padding:8px;white-space:pre-wrap;font-size:14px}@media print{body{background:#fff}.w{margin:0;padding:0}.g td.t,.sc td.h{background:none}}`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body><div class=w>
+<h1>Operation Christmas Child<br>Central-Missouri Daily Tally Sheet</h1>
+<div class=info><div>Drop-off Location<b>${esc($('location').value)}</b></div><div>Church Name<b>${esc($('church').value)}</b></div><div>Date<b>${esc($('date').value ? fmtDate($('date').value) : '')}</b></div><div>Weekday<b>${esc($('weekday').value)}</b></div><div>First carton # today<b>${first}</b></div><div>Cartons used today<b>${r.used}${r.cartonsLeft === null ? '' : ` (${r.cartonsLeft} left of ${n($('cartonsStart').value)})`}</b></div></div>
+${pagesHtml}
+<div class=ph>Cartons by shoebox count (1–22)</div><table class=sc>${sc}</table>
+${note ? `<div class=note><b>Message:</b>\n${esc(note)}</div>` : ''}
+<table class=tot><tr><td>Total Shoeboxes in Cartons Today:</td><td>${r.sum}</td></tr><tr><td>Shoeboxes Not In Cartons Yesterday:</td><td>− ${n($('yesterday').value)}</td></tr><tr><td>Shoeboxes Not in Cartons Today:</td><td>+ ${n($('today').value)}</td></tr>${forms !== '' ? `<tr><td>Total from today's drop-off forms:</td><td>${n(forms)}</td></tr>` : ''}<tr class=gr><td>Total Shoeboxes Collected Today:</td><td>${r.collected}</td></tr></table>
+</div></body></html>`;
+}
+
+function buildEmailParts() {
+  const s = snapshot(), r = recalc();
+  const first = Math.max(1, n(s.firstCarton) || 1);
+  const cartons = s.counts.filter(v => v !== '');
+  const cartonRows = [];
+  for (let i = 0; i < s.counts.length; i += COLS) {
+    const row = s.counts.slice(i, i + COLS);
+    if (row.some(v => v !== '')) cartonRows.push(`  Cartons ${first + i}-${first + i + COLS - 1}: ${row.map(v => v === '' ? '-' : v).join(', ')}`);
+  }
+  const subject = `OCC Daily Tally - ${s.weekday} ${s.date || ''} - ${s.location || 'Drop-off'}`.trim();
+  const lines = [
+    'Operation Christmas Child - Central-Missouri Daily Tally Sheet', '',
+    `Drop-off Location: ${s.location}`,
+    `Church Name: ${s.church}`,
+    `Date: ${s.date}`,
+    `Weekday: ${s.weekday}`, '',
+    `Cartons packed today: ${cartons.length}${cartons.length ? ` (#${first} - #${r.lastCarton})` : ''}`,
+    ...(pages.length > 1 ? [`Pages: ${pages.length}`] : []), ...cartonRows, '',
+    ...(r.cartonsLeft === null ? [] : [`Empty cartons at start of day: ${n(s.cartonsStart)}`, `Cartons used today: ${r.used}`, `Cartons left: ${r.cartonsLeft}`, '']),
+    `Total Shoeboxes in Cartons Today: ${r.sum}`,
+    `Shoeboxes Not In Cartons Yesterday: - ${n(s.yesterday)}`,
+    `Shoeboxes Not in Cartons Today: + ${n(s.today)}`,
+    `TOTAL SHOEBOXES COLLECTED TODAY: ${r.collected}`
+  ];
+  const sizeLine = [];
+  for (let size = 1; size <= SC_MAX; size++) {
+    const ct = s.counts.filter(v => v !== '' && n(v) === size).length;
+    if (ct) sizeLine.push(`${size} box${size > 1 ? "es" : ""}: ${ct} carton${ct > 1 ? 's' : ''}`);
+  }
+  if (sizeLine.length) lines.push('', 'Cartons by shoebox count:', ...sizeLine.map(x => '  ' + x));
+  if (s.note.trim()) lines.push('', 'Message:', s.note.trim());
+  if (s.forms !== '') lines.push(`Total from drop-off forms: ${n(s.forms)} (${n(s.forms) === r.collected ? 'matches' : 'off by ' + Math.abs(r.collected - n(s.forms))})`);
+  return { s, r, subject, message: lines.join('\r\n') };
+}
+
+$('email').onclick = async () => {
+  saveToHistory();
+  const btn = $('email'), status = $('emailStatus'), p = buildEmailParts();
+  if (!cloudReady()) { copyFallback(p); return; }
+  btn.disabled = true; btn.textContent = 'Sending…'; status.textContent = ''; status.className = 'hint';
+  try {
+    const out = await cloudPost({ action: 'email', church: CHNAME, subject: p.subject, message: p.message, html: buildSheetSnapshot(p.subject) });
+    if (!out.ok) throw new Error(out.error || 'failed');
+    btn.textContent = 'Sent ✓';
+    status.textContent = `Tally emailed to the area team leaders at ${new Date().toLocaleTimeString()}.`;
+    status.className = 'hint sent';
+  } catch (err) {
+    btn.textContent = 'Email end-of-day tally';
+    status.textContent = err && err.message === 'no_recipients'
+      ? 'No email addresses are set up yet in the Google Sheet (Settings tab).'
+      : 'Could not send automatically. Copy the tally and email it to your area team leader.';
+    status.className = 'hint failed';
+    copyFallback(p);
+  } finally {
+    btn.disabled = false;
+    setTimeout(() => { if (btn.textContent === 'Sent ✓') btn.textContent = 'Email end-of-day tally'; }, 4000);
+  }
+};
+function copyFallback(p) {
+  const text = 'Subject: ' + p.subject + '\n\n' + p.message.replace(/\r\n/g, '\n');
+  ask('The email could not be sent from here. Copy this tally and send it to your area team leader from your own email.', {
+    okText: 'Copy', text,
+    extra: async () => { try { await navigator.clipboard.writeText(text); $('dlgOk').textContent = 'Copied ✓'; } catch { $('dlgText').select(); $('dlgOk').textContent = 'Press Ctrl+C'; } }
+  });
+}
+$('clear').onclick = async () => {
+  if (!(await ask('Clear all numbers on this sheet? (Location, church and date are kept.)'))) return;
+  setPages(1); cells.forEach(c => c.inp.value = ''); $('today').value = '0'; $('forms').value = ''; recalc();
+};
+document.addEventListener('input', e => { if (!e.target.closest('#dlg')) recalc(); });
+document.addEventListener('change', e => { if (!e.target.closest('#dlg')) recalc(); });
+
+// ===== Big number entry (made for phones): one carton at a time with a large keypad =====
+let kpIndex = 0;
+const kpOpenNow = () => !$('kp').hidden;
+function kpRender() {
+  const first = Math.max(1, n($('firstCarton').value) || 1), v = cells[kpIndex].inp.value, r = recalc();
+  $('kpWhere').textContent = [CHNAME || $('location').value, $('weekday').value].filter(Boolean).join(' · ');
+  $('kpCarton').textContent = 'Carton ' + (first + kpIndex);
+  $('kpValue').textContent = v === '' ? '0' : v;
+  $('kpValue').classList.toggle('empty', v === '');
+  $('kpUnit').textContent = 'shoeboxes in this carton';
+  const prev = kpIndex > 0 ? cells[kpIndex - 1].inp.value : '';
+  $('kpSame').hidden = prev === '' || v !== '';
+  $('kpSame').textContent = 'Same as last carton (' + prev + ')';
+  $('kpPrev').disabled = kpIndex === 0;
+  $('kpUsed').textContent = r.used;
+  $('kpSum').textContent = r.sum;
+  $('kpLeft').textContent = r.cartonsLeft === null ? '—' : r.cartonsLeft;
+  $('kpLeftBox').classList.toggle('low', r.cartonsLeft !== null && r.cartonsLeft <= 2);
+}
+function kpSet(v) {
+  cells[kpIndex].inp.value = v;
+  if (kpIndex === cells.length - 1 && v !== '') addPage();
+  kpRender();
+}
+function kpKey(k) {
+  const cur = cells[kpIndex].inp.value;
+  if (k === 'clear') kpSet('');
+  else if (k === 'back') kpSet(cur.slice(0, -1));
+  else if (cur.length < 3) kpSet(cur === '0' ? k : cur + k);
+}
+function kpNext() {
+  if (cells[kpIndex].inp.value === '') { $('kpUnit').textContent = 'Type how many shoeboxes are in this carton first'; return; }
+  if (kpIndex === cells.length - 1) addPage();
+  kpIndex++; kpRender();
+}
+[['1'], ['2'], ['3'], ['4'], ['5'], ['6'], ['7'], ['8'], ['9'], ['clear', 'Clear'], ['0'], ['back', 'Erase']].forEach(([k, label]) => {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = label || k;
+  if (label) b.className = 'fn';
+  b.onclick = () => kpKey(k);
+  $('kpKeys').append(b);
+});
+$('bigEntry').onclick = () => {
+  const firstEmpty = cells.findIndex(c => c.inp.value === '');
+  kpIndex = firstEmpty < 0 ? cells.length - 1 : firstEmpty;
+  $('kp').hidden = false; kpRender(); window.scrollTo(0, 0);
+};
+$('kpClose').onclick = () => { $('kp').hidden = true; recalc(); };
+$('kpNext').onclick = kpNext;
+$('kpPrev').onclick = () => { if (kpIndex > 0) { kpIndex--; kpRender(); } };
+$('kpSame').onclick = () => { if (kpIndex > 0) { kpSet(cells[kpIndex - 1].inp.value); kpNext(); } };
+document.addEventListener('keydown', e => {
+  if (!kpOpenNow() || !$('dlg').hidden) return;
+  if (/^[0-9]$/.test(e.key)) { e.preventDefault(); kpKey(e.key); }
+  else if (e.key === 'Backspace') { e.preventDefault(); kpKey('back'); }
+  else if (e.key === 'Enter') { e.preventDefault(); kpNext(); }
+  else if (e.key === 'Escape') { $('kp').hidden = true; }
+});
+
+// ===== Online storage: saved days are kept in Google and shared by everyone at this church =====
+const cloudOn = () => /^https:\/\/script\.google\.com\//.test(STORAGE_URL);
+const getCode = () => { try { return localStorage.getItem(CKEY) || ''; } catch { return ''; } };
+const setCode = v => { try { if (v) localStorage.setItem(CKEY, v); else localStorage.removeItem(CKEY); } catch {} };
+const cloudReady = () => cloudOn() && !!getCode() && !!CHNAME;
+let syncing = false, syncAgain = false, syncTimer = null;
+function cloudStatus(msg, cls) { const el = $('cloudStatus'); el.textContent = msg; el.className = cls || ''; }
+async function cloudPost(body) {
+  const res = await fetch(STORAGE_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ code: getCode() }, body)) });
+  return res.json();
+}
+function cloudProblem(error) {
+  if (error === 'wrong_code') { setCode(''); $('cloudCode').textContent = 'Enter access code'; cloudStatus('That access code was not accepted. Enter it again.', 'bad'); }
+  else if (error === 'not_set_up') cloudStatus('Online storage is not finished: the access code has not been typed into the Google Sheet (Settings tab).', 'bad');
+  else if (error === 'unknown_church') cloudStatus('This church is not on the list in the Google Sheet (Churches tab).', 'bad');
+  else cloudStatus('Online storage had a problem (' + (error || 'unknown') + '). Your numbers are saved on this device.', 'bad');
+}
+function queueSync() { clearTimeout(syncTimer); syncTimer = setTimeout(cloudSync, 400); }
+async function loadChurches() {
+  const out = await cloudPost({ action: 'churches' });
+  if (!out.ok) { cloudProblem(out.error); return false; }
+  CHURCHES = out.churches || []; store.set('ttally-churches', CHURCHES);
+  const start = out.start || '';
+  if (start !== store.get('ttally-week-start', '')) { store.set('ttally-week-start', start); setWeekStart(start); renderWeek(); }
+  const name = CHURCHES.find(c => slugOf(c) === CH) || '';
+  if (name !== CHNAME) { CHNAME = name; lockChurch(); recalc(); makeQr(); }
+  return true;
+}
+async function chooseChurch() {
+  if (!CHURCHES.length) { cloudStatus('No churches are listed yet in the Google Sheet (Churches tab).', 'bad'); return; }
+  const pick = await ask('Which church is this tally sheet for?', { choices: CHURCHES, okText: 'Open this church', cancel: !!CHNAME });
+  if (!pick || slugOf(pick) === CH) return;
+  store.set('ttally-church', slugOf(pick));
+  if (location.hash.replace(/^#/, '') === slugOf(pick)) location.reload(); else location.hash = slugOf(pick);
+}
+async function cloudStart() {
+  $('cloudCode').hidden = !cloudOn(); $('churchChange').hidden = true;
+  if (!cloudOn()) { cloudStatus('Online storage is not connected yet. Saved days stay on this device.'); return; }
+  if (!getCode()) { $('cloudCode').textContent = 'Enter access code'; cloudStatus('Enter the access code to save online. Until then, saved days stay on this device.', 'warn'); return; }
+  $('cloudCode').textContent = 'Change access code';
+  try {
+    if (!(await loadChurches())) return;
+  } catch (e) {
+    cloudStatus('Could not reach online storage. Your numbers are saved on this device; it will try again.', 'bad');
+    if (!CHNAME) return;
+  }
+  $('churchChange').hidden = false;
+  if (!CHNAME) { cloudStatus('Choose your church to start.', 'warn'); await chooseChurch(); return; }
+  cloudSync();
+}
+async function cloudSync() {
+  if (!cloudReady()) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; cloudStatus('Saving online…');
+  try {
+    // every day on this sheet belongs to this church
+    const mine = store.get(HKEY, []), gone = store.get(TKEY, []);
+    mine.concat(gone).forEach(d => { d.location = CHNAME; });
+    store.set(HKEY, mine); store.set(TKEY, gone);
+    const sentNow = Date.now();
+    const out = await cloudPost({ action: 'sync', church: CHNAME, now: sentNow, days: mine.concat(gone) });
+    if (!out.ok) { cloudProblem(out.error); return; }
+    // anything saved before the leaders' last "Delete all data" is dropped from this device too
+    const cut = out.wipeAgeMs == null ? 0 : sentNow - out.wipeAgeMs;
+    let cleared = 0;
+    const byKey = {}, keyOf = d => [d.date || '', d.weekday || '', d.location || ''].join('|');
+    (out.days || []).forEach(d => { byKey[keyOf(d)] = d; });
+    // keep anything saved or removed on this device while the save was running
+    let newer = false;
+    store.get(HKEY, []).concat(store.get(TKEY, [])).forEach(d => {
+      d.location = CHNAME;
+      if (cut && (d.savedAt || 0) < cut) { if (!d.deleted) cleared++; return; }
+      const c = byKey[keyOf(d)];
+      if (!c || (d.savedAt || 0) > (c.savedAt || 0)) { byKey[keyOf(d)] = d; newer = true; }
+    });
+    const all = Object.keys(byKey).map(k => byKey[k]);
+    store.set(HKEY, sortDays(all.filter(d => !d.deleted)));
+    store.set(TKEY, all.filter(d => d.deleted));
+    renderHistory();
+    if (newer) syncAgain = true;
+    cloudStatus((cleared ? 'The area leaders cleared the saved days. ' : '') + 'Saved online ✓ ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 'ok');
+  } catch (e) {
+    cloudStatus('Could not reach online storage. Your numbers are saved on this device; it will try again.', 'bad');
+  } finally {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; queueSync(); }
+  }
+}
+$('cloudCode').onclick = async () => {
+  const v = await ask('Type the access code your area team leader gave you.', { input: true, okText: 'Save code' });
+  if (!v) return;
+  setCode(v); cloudStart();
+};
+$('churchChange').onclick = () => chooseChurch();
+setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 120000);
+window.addEventListener('online', () => cloudSync());
+
+// ===== QR code (top right): opens this church's sheet =====
+function makeQr() {
+  const online = /^https?:/.test(location.protocol) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  const url = online ? location.href.split('#')[0].split('?')[0] + (CH ? '#' + CH : '') : '';
+  const wrap = $('qrWrap'), box = $('qr');
+  box.innerHTML = '';
+  if (!url) {
+    wrap.classList.add('nolink');
+    box.textContent = 'QR appears once the page is online';
+    $('qrCap').textContent = 'Share link not set';
+    return;
+  }
+  wrap.classList.remove('nolink');
+  $('qrCap').textContent = CHNAME ? 'Scan to open ' + CHNAME : 'Scan to open';
+  if (window.QRCode) {
+    new QRCode(box, { text: url, width: 192, height: 192, correctLevel: QRCode.CorrectLevel.M });
+    box.title = url;
+  } else {
+    box.textContent = 'QR needs internet';
+  }
+}
+makeQr();
+
+const saved = store.get(KEY, null);
+loading = true;
+if (saved) load(saved); else { const t = new Date(); $('date').value = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); lockChurch(); recalc(); }
+loading = false;
+
+// Bring in numbers saved inside this file (newer wins, nothing in this browser is lost)
+(function mergeEmbedded() {
+  if (!EMBEDDED) return;
+  const h = store.get(HKEY, []);
+  (EMBEDDED.history || []).forEach(d => {
+    const i = h.findIndex(x => sameDay(x, d));
+    if (i < 0) h.push(d); else if ((d.savedAt || 0) > (h[i].savedAt || 0)) h[i] = d;
+  });
+  store.set(HKEY, sortDays(h));
+  const cur = store.get(KEY, null), emb = EMBEDDED.current;
+  const curHasData = cur && (cur.counts || []).some(v => v !== '' && v != null);
+  const embTime = (emb && (emb.savedAt || EMBEDDED.savedAt)) || 0;
+  // Replace the sheet on screen only if it is blank, or if it was saved earlier than the one in this file
+  if (emb && (!curHasData || (cur.savedAt && embTime > cur.savedAt))) {
+    loading = true; load(emb); loading = false;
+    store.set(KEY, Object.assign({}, emb, { savedAt: embTime }));
+  }
+})();
+renderHistory();
+cloudStart();
+</script>
+</body>
+</html>
