@@ -102,6 +102,15 @@
   .week table { width: 100%; border-collapse: collapse; background: var(--paper); border-radius: 10px; overflow: hidden; font-size: 14px; }
   .week th, .week td { padding: 7px 8px; border-top: 1px solid var(--soft); text-align: right; height: auto; border-left: none; border-right: none; border-bottom: none; }
   .week th { font-size: 12px; background: #f3f1ea; }
+  .week table { table-layout: auto; }
+  .week .wkdate { display: none; }
+  @media (max-width: 640px) {
+    .week th:nth-child(2), .week td:nth-child(2), .week th:nth-child(4), .week td:nth-child(4) { display: none; }
+    .week .wkdate { display: block; font-size: 11px; color: var(--muted); font-weight: normal; }
+    .week th, .week td { padding: 6px 4px; font-size: 13px; }
+    .week th { font-size: 10px; }
+    .week .bad, .week .ok { font-size: 12px; }
+  }
   .week th:first-child, .week td:first-child { text-align: left; }
   .week tr.none td { color: var(--muted); }
   .week tr.tot td { font-weight: bold; border-top: 2px solid var(--line); }
@@ -563,7 +572,7 @@ function renderWeek() {
     const ds = h.filter(x => x.weekday === day);
     const tr = document.createElement('tr');
     const fmtD = NCW_DATES[day].slice(5).replace('-', '/');
-    if (!ds.length) { tr.className = 'none'; tr.innerHTML = `<td>${day}</td><td>${fmtD}</td><td colspan="6" style="text-align:left">not saved yet</td>`; body.append(tr); return; }
+    if (!ds.length) { tr.className = 'none'; tr.innerHTML = `<td>${day}<span class="wkdate">${fmtD}</span></td><td>${fmtD}</td><td colspan="6" style="text-align:left">not saved yet</td>`; body.append(tr); return; }
     const inC = ds.reduce((t, x) => t + n(x.inCartons), 0), col = ds.reduce((t, x) => t + n(x.collected), 0);
     const cart = ds.reduce((t, x) => t + (x.counts || []).filter(v => v !== '' && v != null).length, 0);
     const lo = Math.min(...ds.map(x => n(x.firstCarton))), hi = Math.max(...ds.map(x => n(x.lastCarton)));
@@ -572,7 +581,7 @@ function renderWeek() {
     run += col; tIn += inC; tCol += col; tCart += cart;
     let diff = '—';
     if (hasForms) { tForms += forms; formsDays++; const d = col - forms; diff = d === 0 ? '<span class="ok">✓ 0</span>' : `<span class="bad">${d > 0 ? '+' : '−'}${Math.abs(d)} ${d > 0 ? 'tally higher' : 'forms higher'}</span>`; }
-    tr.innerHTML = `<td>${day}</td><td>${fmtD}</td><td>${cart ? lo + '–' + hi : '—'}</td><td>${inC.toLocaleString()}</td><td>${col.toLocaleString()}</td><td>${hasForms ? forms.toLocaleString() : '—'}</td><td>${diff}</td><td>${run.toLocaleString()}</td>`;
+    tr.innerHTML = `<td>${day}<span class="wkdate">${fmtD}</span></td><td>${fmtD}</td><td>${cart ? lo + '–' + hi : '—'}</td><td>${inC.toLocaleString()}</td><td>${col.toLocaleString()}</td><td>${hasForms ? forms.toLocaleString() : '—'}</td><td>${diff}</td><td>${run.toLocaleString()}</td>`;
     body.append(tr);
   });
   const tr = document.createElement('tr'); tr.className = 'tot';
