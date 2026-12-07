@@ -37,6 +37,11 @@
   a { color: #1a4f9c; } a:hover { color: #0f3470; }
   .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
   .printstamp { display: none; }
+  td.left, th.left { background: #f3f6fa; font-weight: 700; }
+  td.left small { display: block; font-weight: 400; font-size: 11px; opacity: .7; }
+  td.left.low { background: #b3261e; color: #fff; }
+  td.left.low small { opacity: 1; }
+  @media print { td.left.low { background: #fff; color: #b3261e; border: 2px solid #b3261e; } }
   @media print { .printstamp { display: block; margin-top: 10px; text-align: right; font-size: 12px; } }
   .danger { margin-top: 28px; padding: 14px 16px; border: 1.5px solid var(--soft); border-radius: 10px; background: var(--paper); display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 14px; }
   .danger strong { flex: 1 0 100%; font-size: 15px; }
@@ -78,7 +83,7 @@
       <tfoot id="foot"></tfoot>
     </table>
   </div>
-  <div class="note">Each square shows shoeboxes collected that day. Cartons are counted once, for all churches together, in the box at the top. Numbers come from the days each church has saved. Click a church name to open its tally sheet.</div>
+  <div class="note">Each square shows shoeboxes collected that day. Cartons packed are counted once, for all churches together, in the box at the top. "Cartons left" is how many empty cartons each church had after its most recent saved day (it turns red at 10 or fewer; a dash means the church has not entered a starting number). Numbers come from the days each church has saved. Click a church name to open its tally sheet.</div>
   <div class="printstamp" id="printStamp"></div>
   <div class="danger">
     <strong>Start over: delete all data</strong>
@@ -94,6 +99,8 @@
 <script>
 // Trucks: each holds 350 cartons. At 1,000 cartons the count turns red (a fourth truck may be needed).
 const CARTONS_PER_TRUCK = 350, CARTON_ALERT = 1000;
+// A church's "Cartons left" turns red at this many or fewer, so you can see who needs more cartons.
+const LOW_CARTONS = 10;
 
 // The web address of the Google storage script (the same one the tally sheet uses).
 const STORAGE_URL = 'https://script.google.com/macros/s/AKfycbyrDyg84G7FofxLWgE45hN2ZgjALK_5jjrSFGVK-5JXr8zpPCpT7DL_9vy1wA41mSdnmQ/exec'; // STORAGE-ADDRESS-LINE
@@ -117,7 +124,7 @@ function weekDates(start) {
 function render(data) {
   const dates = weekDates(data.start), fmt = d => (d.getMonth() + 1) + '/' + d.getDate();
   $('weekLabel').textContent = 'Week of ' + dates[0].toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' }) + ' through ' + dates[7].toLocaleDateString([], { month: 'long', day: 'numeric' });
-  $('head').innerHTML = '<tr><th>Church</th>' + SHORT.map((s, i) => `<th>${s}<br>${fmt(dates[i])}</th>`).join('') + '<th class="sum">Total<br>shoeboxes</th></tr>';
+  $('head').innerHTML = '<tr><th>Church</th><th class="left">Cartons<br>left</th>' + SHORT.map((s, i) => `<th>${s}<br>${fmt(dates[i])}</th>`).join('') + '<th class="sum">Total<br>shoeboxes</th></tr>';
   // churches from the list first, then any church that has saved days but is no longer on the list
   const names = (data.churches || []).slice();
   (data.days || []).forEach(d => { if (d.church && names.indexOf(d.church) < 0) names.push(d.church); });
@@ -134,11 +141,16 @@ function render(data) {
       cellsHtml += `<td>${b.toLocaleString()}</td>`;
     });
     if (mine.length) reporting++;
+    // cartons left = what the church's most recent saved day ended with (blank if no starting number was entered)
+    const latest = mine.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.savedAt - b.savedAt)).pop();
+    const left = latest && typeof latest.cartonsLeft === 'number' ? latest.cartonsLeft : null;
+    const leftHtml = left === null ? '<td class="left none">—</td>'
+      : `<td class="left${left <= LOW_CARTONS ? ' low' : ''}">${left.toLocaleString()}<small>${esc(SHORT[DAY_NAMES.indexOf(latest.weekday)] || '')}</small></td>`;
     allBoxes += boxes; allCartons += cartons;
-    rows += `<tr><td><a href="index.html#${esc(slugOf(name))}">${esc(name)}</a></td>${cellsHtml}<td class="sum">${boxes.toLocaleString()}</td></tr>`;
+    rows += `<tr><td><a href="index.html#${esc(slugOf(name))}">${esc(name)}</a></td>${leftHtml}${cellsHtml}<td class="sum">${boxes.toLocaleString()}</td></tr>`;
   });
-  $('body').innerHTML = rows || '<tr><td colspan="10">No churches are listed yet in the Google Sheet (Churches tab).</td></tr>';
-  $('foot').innerHTML = '<tr><td>All churches</td>' + colBoxes.map(b => `<td>${b.toLocaleString()}</td>`).join('') + `<td class="sum">${allBoxes.toLocaleString()}</td></tr>`;
+  $('body').innerHTML = rows || '<tr><td colspan="11">No churches are listed yet in the Google Sheet (Churches tab).</td></tr>';
+  $('foot').innerHTML = '<tr><td>All churches</td><td class="left"></td>' + colBoxes.map(b => `<td>${b.toLocaleString()}</td>`).join('') + `<td class="sum">${allBoxes.toLocaleString()}</td></tr>`;
   $('tBoxes').textContent = allBoxes.toLocaleString();
   $('tCartons').textContent = allCartons.toLocaleString();
   const trucks = Math.ceil(allCartons / CARTONS_PER_TRUCK), alertOn = allCartons >= CARTON_ALERT;
